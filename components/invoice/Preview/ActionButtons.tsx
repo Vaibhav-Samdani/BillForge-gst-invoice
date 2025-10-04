@@ -4,7 +4,8 @@ import useInvoiceStore, { useSafeInvoiceTotals } from "@/lib/store";
 import { Share2, Mail, Printer } from "lucide-react";
 import { toast } from "sonner";
 
-export default function ActionButtons() {
+// Custom hook to share the action functions
+export const useActionButtons = () => {
   const totals = useSafeInvoiceTotals();
   const invoiceNumber = useInvoiceStore((state) => state.invoiceNumber);
   const business = useInvoiceStore((state) => state.business);
@@ -57,6 +58,16 @@ export default function ActionButtons() {
       console.error("Print error:", error);
     }
   };
+
+  return {
+    shareViaWhatsApp,
+    shareViaEmail,
+    printInvoice
+  };
+};
+
+export default function ActionButtons() {
+  const { shareViaWhatsApp, shareViaEmail, printInvoice } = useActionButtons();
 
   return (
     <div className="fixed top-4 right-4 bg-white p-4 rounded-lg shadow-lg flex space-x-2 z-50">

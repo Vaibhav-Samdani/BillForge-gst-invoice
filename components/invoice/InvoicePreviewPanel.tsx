@@ -1,5 +1,10 @@
 "use client";
-import useInvoiceStore from "@/lib/store";
+import React from "react";
+import useInvoiceStore, { useSafeInvoiceTotals } from "@/lib/store";
+import { InvoiceDoc } from "./Templates/Invoice";
+import { formatDate } from "@/lib/utils";
+import dynamic from "next/dynamic";
+import { useState } from "react";
 
 export default function InvoicePreviewPanel() {
   const business = useInvoiceStore((state) => state.business);
@@ -7,48 +12,207 @@ export default function InvoicePreviewPanel() {
   const items = useInvoiceStore((state) => state.items);
   const invoiceNumber = useInvoiceStore((state) => state.invoiceNumber);
   const invoiceDate = useInvoiceStore((state) => state.invoiceDate);
-  const totals = useInvoiceStore((state) => state.totals);
+  const totals = useSafeInvoiceTotals();
+
+  // Mini toolbar state
+  const [zoom, setZoom] = useState(100);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+
+  // Mini toolbar functions
+  const zoomOut = () => setZoom(prev => Math.max(prev - 25, 50));
+  const zoomIn = () => setZoom(prev => Math.min(prev + 25, 200));
+  
+  const printPDFInvoice = () => {
+    // Generate PDF and print it - same as download but for printing
+    import('@react-pdf/renderer').then(({ pdf }) => {
+      const doc = (
+        <InvoiceDoc
+          business={business}
+          client={client}
+          items={items}
+          invoiceNumber={invoiceNumber}
+          invoiceDate={formatDate(invoiceDate)}
+          totals={totals}
+        />
+      );
+      
+      pdf(doc).toBlob().then((blob) => {
+        const pdfUrl = URL.createObjectURL(blob);
+        
+        // Open PDF in new window for printing
+        const printWindow = window.open(pdfUrl, '_blank');
+        
+        if (printWindow) {
+          printWindow.onload = () => {
+            // Wait for PDF to load, then trigger print
+            setTimeout(() => {
+              printWindow.focus();
+              printWindow.print();
+            }, 1000);
+          };
+          
+          // Fallback if onload doesn't fire
+          setTimeout(() => {
+            if (printWindow && !printWindow.closed) {
+              printWindow.focus();
+              printWindow.print();
+            }
+          }, 2000);
+        }
+        
+        // Clean up URL after printing
+        setTimeout(() => {
+          URL.revokeObjectURL(pdfUrl);
+        }, 10000);
+      }).catch(error => {
+        console.error('PDF generation error:', error);
+        // Fallback to regular print if PDF fails
+        window.print();
+      });
+    }).catch(error => {
+      console.error('PDF import error:', error);
+      // Fallback to regular print
+      window.print();
+    });
+  };
+
+  // PDF Download Link
+  const PDFDownloadLink = dynamic(
+    () => import("../pdf/PDFDownloadLinkWrapper"),
+    { ssr: false }
+  );
 
   return (
-    <div className="sticky top-10 h-screen">
+    <div className="sticky top-10 h-screen" onClick={() => setShowMoreMenu(false)}>
       <div className="bg-white border border-gray-200 rounded-lg shadow-sm h-full flex flex-col">
         <div className="p-4 border-b border-gray-200">
-          <button className="btn btn-primary w-full">
-            <span className="material-icons mr-2 text-sm">download</span>
-            Download now!
-          </button>
+          <PDFDownloadLink
+            document={
+              <InvoiceDoc
+                business={business}
+                client={client}
+                items={items}
+                invoiceNumber={invoiceNumber}
+                invoiceDate={formatDate(invoiceDate)}
+                totals={totals}
+              />
+            }
+            fileName={`invoice-${invoiceNumber}-${client.name}.pdf`}
+          >
+            {({ loading }) => (
+              <button className="btn btn-primary w-full">
+                <span className="material-icons mr-2 text-sm">download</span>
+                {loading ? "Generating PDF..." : "Download now!"}
+              </button>
+            )}
+          </PDFDownloadLink>
         </div>
         <div className="p-4 bg-gray-100 flex-grow overflow-y-auto">
           <div className="bg-gray-700 p-4 rounded-t-lg flex items-center justify-between text-white">
             <div className="flex items-center space-x-2">
-              <button className="text-white">
+              <button 
+                className="text-white hover:text-gray-300 disabled:opacity-50" 
+                disabled
+                title="Previous page (Single page invoice)"
+              >
                 <span className="material-icons">chevron_left</span>
               </button>
               <span className="text-sm">1 / 1</span>
-              <button className="text-white">
+              <button 
+                className="text-white hover:text-gray-300 disabled:opacity-50" 
+                disabled
+                title="Next page (Single page invoice)"
+              >
                 <span className="material-icons">chevron_right</span>
               </button>
             </div>
             <div className="flex items-center space-x-4">
-              <button className="text-white">
+              <button 
+                className="text-white hover:text-gray-300" 
+                onClick={zoomOut}
+                disabled={zoom <= 50}
+                title={`Zoom out (${zoom}%)`}
+              >
                 <span className="material-icons">remove</span>
               </button>
-              <button className="text-white">
+              <button 
+                className="text-white hover:text-gray-300" 
+                onClick={zoomIn}
+                disabled={zoom >= 200}
+                title={`Zoom in (${zoom}%)`}
+              >
                 <span className="material-icons">add</span>
               </button>
               <div className="w-px h-5 bg-gray-500"></div>
-              <button className="text-white">
-                <span className="material-icons">download</span>
-              </button>
-              <button className="text-white">
+              <PDFDownloadLink
+                document={
+                  <InvoiceDoc
+                    business={business}
+                    client={client}
+                    items={items}
+                    invoiceNumber={invoiceNumber}
+                    invoiceDate={formatDate(invoiceDate)}
+                    totals={totals}
+                  />
+                }
+                fileName={`invoice-${invoiceNumber}-${client.name}.pdf`}
+              >
+                {({ loading }) => (
+                  <button 
+                    className="text-white hover:text-gray-300" 
+                    title="Download PDF"
+                    disabled={loading}
+                  >
+                    <span className="material-icons">{loading ? 'hourglass_empty' : 'download'}</span>
+                  </button>
+                )}
+              </PDFDownloadLink>
+              <button 
+                className="text-white hover:text-gray-300" 
+                onClick={printPDFInvoice}
+                title="Print PDF invoice"
+              >
                 <span className="material-icons">print</span>
               </button>
-              <button className="text-white">
-                <span className="material-icons">more_vert</span>
-              </button>
+              <div className="relative">
+                <button 
+                  className="text-white hover:text-gray-300" 
+                  onClick={() => setShowMoreMenu(!showMoreMenu)}
+                  title="More options"
+                >
+                  <span className="material-icons">more_vert</span>
+                </button>
+                {showMoreMenu && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10">
+                    <div className="py-1">
+                      <button 
+                        className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        onClick={() => {
+                          setZoom(100);
+                          setShowMoreMenu(false);
+                        }}
+                      >
+                        Reset Zoom (100%)
+                      </button>
+                      <button 
+                        className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        onClick={() => {
+                          printPDFInvoice();
+                          setShowMoreMenu(false);
+                        }}
+                      >
+                        Print PDF Invoice
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          <div className="bg-white p-6 shadow-lg">
+          <div 
+            className="bg-white p-6 shadow-lg transition-transform duration-200 origin-top invoice-print-content"
+            style={{ transform: `scale(${zoom / 100})` }}
+          >
             {/* Invoice Preview Content */}
             <div className="mb-6">
               <div className="flex justify-between items-start mb-6">
