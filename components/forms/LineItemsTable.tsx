@@ -52,9 +52,8 @@ export default function LineItemsTable() {
             >
               <option value={0}>GST 0%</option>
               <option value={5}>GST 5%</option>
-              <option value={12}>GST 12%</option>
               <option value={18}>GST 18%</option>
-              <option value={28}>GST 28%</option>
+              <option value={40}>GST 40%</option>
             </select>
           )}
           <button onClick={handleAddItem} className="btn btn-primary btn-sm sm:btn-md w-full sm:w-auto">
